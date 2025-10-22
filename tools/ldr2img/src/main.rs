@@ -136,5 +136,6 @@ async fn main() {
         let ops = Ops::new(&mut context);
         ops.render_model(&model, None, &parts, &colors).await
     };
+
     image.save(&Path::new(output)).unwrap();
 }

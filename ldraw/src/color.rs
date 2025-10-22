@@ -90,9 +90,15 @@ pub struct MaterialSpeckle {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum MaterialFabric {
+    Canvas,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum CustomizedMaterial {
     Glitter(MaterialGlitter),
     Speckle(MaterialSpeckle),
+    Fabric(MaterialFabric),
 }
 
 #[derive(Clone, Debug, PartialEq)]
