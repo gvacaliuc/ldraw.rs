@@ -7,6 +7,8 @@ use std::{
 
 use clap::{App, Arg};
 use ldraw::{
+    document::{Document as LdrawDocument, MultipartDocument as LdrawMultipartDocument},
+    elements::{Command, Meta},
     library::{resolve_dependencies_multipart, PartCache},
     parser::{parse_color_definitions, parse_multipart_document},
     resolvers::local::LocalLoader,
@@ -15,10 +17,16 @@ use ldraw::{
 use ldraw_ir::{model::Model, part::bake_part_from_multipart_document};
 use ldraw_olr::{context::Context, ops::Ops};
 use ldraw_renderer::part::{Part, PartQuerier};
+use log::{info, warn};
 use tokio::{fs::File, io::BufReader};
 
 #[tokio::main]
 async fn main() {
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("info"),
+    )
+    .init();
+
     let matches = App::new("ldr2img")
         .about("Render LDraw model into still image")
         .arg(
@@ -93,6 +101,10 @@ async fn main() {
 
     let input_path = PathBuf::from(input);
 
+    if multipart_document_contains_ldcad(&document) {
+        warn!("Detected !LDCAD meta commands. Generated flex/skin geometry is not supported and will be skipped.");
+    }
+
     let loader = LocalLoader::new(
         Some(ldraw_path),
         Some(PathBuf::from(input_path.parent().unwrap())),
@@ -102,6 +114,29 @@ async fn main() {
     let resolution_result =
         resolve_dependencies_multipart(&document, Arc::clone(&cache), &colors, &loader, &|_, _| {})
             .await;
+
+    let dependencies = document.list_dependencies();
+    let dependency_count = dependencies.len();
+    let unresolved = dependencies
+        .into_iter()
+        .filter(|alias| resolution_result.query(alias, true).is_none())
+        .collect::<Vec<_>>();
+
+    if unresolved.is_empty() {
+        info!("Resolved {} part references.", dependency_count);
+    } else {
+        let unresolved_list = unresolved
+            .iter()
+            .map(|alias| alias.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        warn!(
+            "Unable to resolve {} of {} part references: {}",
+            unresolved.len(),
+            dependency_count,
+            unresolved_list
+        );
+    }
 
     struct PartsPoolImpl(HashMap<PartAlias, Part>);
     impl PartQuerier<PartAlias> for PartsPoolImpl {
@@ -138,4 +173,19 @@ async fn main() {
     };
 
     image.save(&Path::new(output)).unwrap();
+}
+
+fn multipart_document_contains_ldcad(document: &LdrawMultipartDocument) -> bool {
+    document_has_ldcad(&document.body)
+        || document
+            .subparts
+            .values()
+            .any(|subpart| document_has_ldcad(subpart))
+}
+
+fn document_has_ldcad(document: &LdrawDocument) -> bool {
+    document.commands.iter().any(|command| match command {
+        Command::Meta(Meta::Comment(text)) => text.trim_start().starts_with("!LDCAD"),
+        _ => false,
+    })
 }

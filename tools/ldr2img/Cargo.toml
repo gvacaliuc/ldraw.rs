@@ -11,5 +11,7 @@ ldraw = { path = "../../ldraw" }
 ldraw-ir = { path = "../../ir" }
 ldraw-olr = { path = "../../olr" }
 ldraw-renderer = { path = "../../renderer" }
+log.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 wgpu.workspace = true
+env_logger.workspace = true
